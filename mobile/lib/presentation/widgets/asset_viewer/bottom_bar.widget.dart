@@ -55,8 +55,8 @@ class ViewerBottomBar extends ConsumerWidget {
           ]),
           if (asset.hasRemote) ImmichColorOverride(color: null, child: AddActionButton(originalTheme: originalTheme)),
         ],
-        ..._actionColumnButtons(context, ref, const [DeleteAction(source: .viewer)]),
       ],
+      ..._actionColumnButtons(context, ref, const [DeleteAction(source: .viewer)]),
     ];
 
     return AnimatedSwitcher(

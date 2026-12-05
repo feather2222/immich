@@ -14,6 +14,7 @@ import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/services/gcast.service.dart';
 import 'package:immich_mobile/utils/asset_filter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -21,6 +22,8 @@ import 'package:native_video_player/native_video_player.dart';
 
 import '../../../service.mocks.dart';
 import '../../../unit/factories/remote_asset_factory.dart';
+import '../../../unit/factories/user_factory.dart';
+import '../../../unit/presentation/presentation_context.dart';
 import '../../../widget_tester_extensions.dart';
 
 class MockNativeVideoPlayerController extends Mock implements NativeVideoPlayerController {}
@@ -30,6 +33,11 @@ class MockTimelineService extends Mock implements TimelineService {}
 class TestReadOnlyModeNotifier extends ReadOnlyModeNotifier {
   @override
   bool build() => true;
+}
+
+class TestEditableModeNotifier extends ReadOnlyModeNotifier {
+  @override
+  bool build() => false;
 }
 
 void main() {
@@ -57,6 +65,7 @@ void main() {
       overrides: [
         assetServiceProvider.overrideWithValue(assetService),
         assetsActionProvider(ActionSource.viewer).overrideWithValue(const AssetFilter<BaseAsset>({})),
+        authUserProvider.overrideWithValue(UserFactory.createDto()),
         gCastServiceProvider.overrideWithValue(MockGCastService()),
         inLockedViewProvider.overrideWithValue(true),
         ownedAssetsActionProvider(ActionSource.viewer).overrideWithValue(const AssetFilter<RemoteAsset>({})),
@@ -81,5 +90,31 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     unawaited(updates.close());
+  });
+
+  testWidgets('shows the delete button in the locked folder viewer', (tester) async {
+    final context = await PresentationContext.create();
+    addTearDown(context.dispose);
+
+    final asset = RemoteAssetFactory.create(ownerId: context.currentUser.id, visibility: .locked);
+    final timeline = MockTimelineService();
+    when(() => timeline.origin).thenReturn(.lockedFolder);
+    when(() => context.service.asset.service.watchAsset(asset)).thenAnswer((_) => const Stream.empty());
+
+    await tester.pumpTestWidget(
+      context,
+      const ViewerBottomBar(),
+      overrides: [
+        inLockedViewProvider.overrideWithValue(true),
+        readonlyModeProvider.overrideWith(TestEditableModeNotifier.new),
+        timelineServiceProvider.overrideWithValue(timeline),
+      ],
+    );
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(ViewerBottomBar)), listen: false);
+    container.read(assetViewerProvider.notifier).setAsset(asset);
+    await tester.pump();
+
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
 }
